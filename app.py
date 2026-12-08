@@ -1,10 +1,10 @@
 import streamlit as st
 import pandas as pd
-import data_sources_v12 as ds
+import data_sources_v13 as ds
 
-st.set_page_config(page_title="WarrantLab Lite v1.7", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="WarrantLab Lite v1.8", page_icon="🎯", layout="wide")
 st.title("🎯 WarrantLab Lite｜低價權證雷達")
-st.caption("版本 v1.7｜一張價格顯示｜價格由低到高")
+st.caption("版本 v1.8｜一張價格顯示｜價格由低到高")
 
 with st.sidebar:
     st.header("掃描條件")
@@ -21,13 +21,9 @@ if refresh:
     st.cache_data.clear()
     st.rerun()
 
-@st.cache_data(ttl=180, show_spinner=False)
-def fetch_data():
-    return ds.load_all_warrants()
-
 with st.spinner("正在取得官方資料…"):
     try:
-        result = fetch_data()
+        result = ds.load_all_warrants()
         if isinstance(result, tuple) and len(result) == 3:
             df, status, diagnostics = result
         elif isinstance(result, tuple) and len(result) == 2:
@@ -53,6 +49,20 @@ with st.expander("資料來源狀態與欄位診斷", expanded=False):
 if not isinstance(df, pd.DataFrame) or df.empty:
     st.error("目前沒有取得可用權證資料。")
     st.stop()
+
+# 最後一道價格安全閘：只有資料來源明確標示為官方收盤價，
+# 且數值至少 0.01 元，才允許進入價格篩選與一張價格計算。
+# 「成交均價」或任何未知口徑一律清空，絕不顯示成權證報價。
+if "價格口徑" not in df.columns:
+    df["價格口徑"] = None
+if "權證價格" not in df.columns:
+    df["權證價格"] = None
+
+basis = df["價格口徑"].fillna("").astype(str)
+raw_price = pd.to_numeric(df["權證價格"], errors="coerce")
+verified = basis.str.startswith("官方收盤價") & raw_price.ge(0.01)
+df.loc[~verified, "權證價格"] = None
+df.loc[~verified, "價格口徑"] = "未取得可驗證官方收盤價"
 
 # One lot = 1,000 warrant units. Keep the unit quote for filtering,
 # but show the one-lot cash amount as the main price column.
@@ -88,7 +98,7 @@ d.metric("有官方價格", f"{unit_price.notna().sum():,}")
 e.metric("符合條件", f"{len(result_df):,}")
 
 st.subheader("低價權證清單")
-st.caption("主價格為買進一張（1,000 單位）的估算金額；只使用欄名完全符合的官方收盤價。無法確認的價格會留白，不會用成交均價代替。")
+st.caption("v1.8 價格安全閘：只有口徑明確為官方收盤價且單位價格至少 0.01 元才會顯示；成交均價、未知欄位一律不當作權證報價。若官方資料沒有可驗證價格，清單會暫時沒有符合價格條件的資料。")
 display_cols = [
     "市場","權證代碼","權證名稱","標的名稱","權證類型",
     "一張價格（元）","單位報價（元）","價格口徑",
