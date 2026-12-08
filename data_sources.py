@@ -3,12 +3,11 @@ import pandas as pd
 from datetime import date
 import re
 
-HEADERS = {"User-Agent": "Mozilla/5.0 WarrantLabLite/1.1"}
+HEADERS = {"User-Agent": "Mozilla/5.0 WarrantLabLite/1.2"}
 DATA_NOTES = (
-"上市 TWSE t187ap42_L 僅提供成交金額與成交張數，沒有直接提供收盤價；若資料可用，程式以成交金額 ÷ 成交單位數計算成交均價，"
-"並明確標示為「成交均價（非收盤）」供初篩，不能視為收盤價或即時可成交價格。"
-"上櫃 TPEx 權證日收盤行情若成功對應 Close 欄位，則使用官方收盤價。"
-"免費官方公開資料未必提供盤中即時委買委賣及完整 Greeks；缺少欄位留空，不用估值冒充報價。"
+"這是診斷版本。它會展示 API 真正回傳的欄位名稱與第一筆原始資料，避免猜測欄位。"
+"官方公開資料未必提供即時委買委賣、完整 Greeks 或隱含波動率；缺少欄位留空。"
+"成交金額除以成交單位數得到的只是成交均價，不是收盤價，也不保證可按該價格成交。"
 )
 
 def get_json(url):
@@ -25,7 +24,6 @@ def records(x):
 
 def find(row, terms):
     if not isinstance(row,dict): return None
-    # exact/substring case-insensitive matching
     pairs=[(str(k).strip().lower(),v) for k,v in row.items()]
     for term in terms:
         t=term.lower()
@@ -54,14 +52,15 @@ def dt(x):
         return pd.to_datetime(x,errors="coerce").date()
     except: return None
 
-def code_of(r):
-    value=find(r,["權證代號","證券代號","WarrantCode","SecuritiesCompanyCode","Code"])
-    return str(value or "").strip()
+def code_of(row):
+    # Keep all candidate fields visible in diagnostics; this mapping is intentionally conservative.
+    return str(find(row,["權證代號","證券代號","代號","WarrantCode","Code"]) or "").strip()
 
-def type_of(r):
-    value=str(find(r,["權證類型","認購售","認購(售)","CallPut","WarrantType","種類"]) or "")
-    if any(x in value.lower() for x in ("認售","售","put","bear")): return "認售"
-    if any(x in value.lower() for x in ("認購","購","call","bull")): return "認購"
+def type_of(row):
+    value=str(find(row,["權證類型","認購售","認購(售)","CallPut","WarrantType","種類"]) or "")
+    low=value.lower()
+    if "認售" in value or "put" in low or value == "售": return "認售"
+    if "認購" in value or "call" in low or value == "購": return "認購"
     return "未辨識"
 
 def normalize(basics, market, quotes=None):
@@ -73,24 +72,19 @@ def normalize(basics, market, quotes=None):
     today=date.today()
     for r in basics:
         code=code_of(r)
-        # Taiwan warrant security codes are normally 6 alphanumeric chars; reject non-warrant rows
-        if not re.fullmatch(r"[0-9A-Za-z]{5,7}",code): continue
+        # Do not impose a guessed fixed-length pattern: retain source code and expose it for validation.
+        if not code: continue
         q=qmap.get(code,{})
         expiry=dt(find(r,["履約截止日","到期日","最後交易日","ExpiryDate"]))
         listing=dt(find(r,["上市日期","上櫃日期","掛牌日期","ListingDate"]))
         days=(expiry-today).days if expiry else None
-
         price=num(find(q,["收盤價","Close","ClosingPrice","成交價","LastPrice"]))
         price_basis="官方收盤價" if price is not None else None
-
         volume=num(find(q,["成交張數","成交股數","TradingShares","TradingVolume","Volume"]))
-        # TWSE warrant daily transaction file: amount and lots, no closing price.
         amount=num(find(q,["成交金額","TransactionAmount","TradeValue"]))
         if price is None and market=="上市" and amount is not None and volume is not None and volume>0:
-            # amount in NTD / (lots * 1,000 warrant units) = average transaction price per warrant
             price=amount/(volume*1000.0)
             price_basis="成交均價（非收盤）"
-
         out.append({
           "市場":market,"權證代碼":code,
           "權證名稱":find(r,["權證簡稱","權證名稱","證券名稱","名稱","WarrantName","Name"]),
@@ -108,34 +102,50 @@ def normalize(basics, market, quotes=None):
           "Delta":num(find(q,["Delta","delta"])),
           "Theta":num(find(q,["Theta","theta"])),
           "隱含波動率":num(find(q,["隱含波動率","ImpliedVolatility","IV"])),
-          "資料時間":find(q,["資料日期","交易日期","Date","TradeDate"]) or "官方最新公開資料"
+          "資料時間":find(q,["資料日期","交易日期","Date","TradeDate"]) or "官方公開資料"
         })
     return out
 
+def diag(basic, quote):
+    def sample(rows):
+        return rows[0] if rows and isinstance(rows[0],dict) else {}
+    b=sample(basic); q=sample(quote)
+    return {
+      "basic_keys":[str(k) for k in b.keys()],
+      "quote_keys":[str(k) for k in q.keys()],
+      "basic_sample":b,
+      "quote_sample":q
+    }
+
 def load_all_warrants():
-    rows=[]; status={}
+    rows=[]; status={}; diagnostics={}
     try:
-        basic=records(get_json("https://openapi.twse.com.tw/v1/opendata/t187ap37_L"))
-        trade=records(get_json("https://openapi.twse.com.tw/v1/opendata/t187ap42_L"))
-        twse=normalize(basic,"上市",trade)
-        rows+=twse
-        status["上市 TWSE"]=f"原始基本資料 {len(basic):,} 筆；成交資料 {len(trade):,} 筆；辨識權證 {len(twse):,} 檔；有價格 {sum(x['權證價格'] is not None for x in twse):,} 檔"
-    except Exception as e: status["上市 TWSE"]=f"讀取失敗：{e}"
-    try:
-        basic=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant"))
-        quotes=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts"))
-        tpex=normalize(basic,"上櫃",quotes)
-        rows+=tpex
-        status["上櫃 TPEx"]=f"原始基本資料 {len(basic):,} 筆；收盤行情 {len(quotes):,} 筆；辨識權證 {len(tpex):,} 檔；有價格 {sum(x['權證價格'] is not None for x in tpex):,} 檔"
+        b=records(get_json("https://openapi.twse.com.tw/v1/opendata/t187ap37_L"))
+        q=records(get_json("https://openapi.twse.com.tw/v1/opendata/t187ap42_L"))
+        parsed=normalize(b,"上市",q)
+        rows+=parsed
+        diagnostics["上市 TWSE"]=diag(b,q)
+        status["上市 TWSE"]=f"基本資料 {len(b):,} 筆；每日成交資料 {len(q):,} 筆；辨識資料 {len(parsed):,} 筆；有價格 {sum(x['權證價格'] is not None for x in parsed):,} 筆"
     except Exception as e:
-        status["上櫃 TPEx"]=f"讀取失敗：{e}"
+        status["上市 TWSE"]=f"讀取失敗：{repr(e)}"
+    try:
+        b=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant"))
+        q=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts"))
+        parsed=normalize(b,"上櫃",q)
+        rows+=parsed
+        diagnostics["上櫃 TPEx"]=diag(b,q)
+        status["上櫃 TPEx"]=f"基本資料 {len(b):,} 筆；收盤行情 {len(q):,} 筆；辨識資料 {len(parsed):,} 筆；有價格 {sum(x['權證價格'] is not None for x in parsed):,} 筆"
+    except Exception as e:
+        status["上櫃 TPEx"]=f"讀取失敗：{repr(e)}"
         try:
-            basic=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_issue"))
-            quotes=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts"))
-            tpex=normalize(basic,"上櫃",quotes)
-            rows+=tpex
-            status["上櫃 TPEx 備援"]=f"辨識權證 {len(tpex):,} 檔；有價格 {sum(x['權證價格'] is not None for x in tpex):,} 檔"
-        except Exception as e2: status["上櫃 TPEx 備援"]=f"讀取失敗：{e2}"
+            b=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_issue"))
+            q=records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts"))
+            parsed=normalize(b,"上櫃",q)
+            rows+=parsed
+            diagnostics["上櫃 TPEx 備援"]=diag(b,q)
+            status["上櫃 TPEx 備援"]=f"基本資料 {len(b):,} 筆；行情 {len(q):,} 筆；辨識資料 {len(parsed):,} 筆"
+        except Exception as e2:
+            status["上櫃 TPEx 備援"]=f"讀取失敗：{repr(e2)}"
     df=pd.DataFrame(rows)
     if not df.empty: df=df.drop_duplicates(subset=["市場","權證代碼"],keep="last")
-    return df,status
+    return df,status,diagnostics
