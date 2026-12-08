@@ -6,7 +6,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 WarrantLabLite/1.2"}
 DATA_NOTES = (
 "這是診斷版本。它會展示 API 真正回傳的欄位名稱與第一筆資料，避免猜測欄位。"
 "官方公開資料未必提供即時委買委賣、完整 Greeks 或隱含波動率；缺少欄位留空。"
-"不再用成交金額除以成交量推算權證價格；只有來源明確提供的官方收盤價才會填入價格欄位。缺少收盤價就留空。"
+"不再用成交金額、成交量或成交均價推算權證價格；只接受欄名完全符合「收盤價／Close／ClosingPrice／ClosePrice」的欄位。缺少或低於 0.01 元的價格一律留空。欄位映射仍須以部署時診斷結果核對。"
 )
 
 def get_json(url):
@@ -22,6 +22,19 @@ def records(x):
             if isinstance(x.get(k), list):
                 return x[k]
     return []
+
+def find_exact(row, terms):
+    """只接受欄位名稱完全相符，避免把成交均價等欄位誤配成收盤價。"""
+    if not isinstance(row, dict):
+        return None, None
+    normalized = {str(k).strip().lower(): (k, v) for k, v in row.items()}
+    for term in terms:
+        hit = normalized.get(str(term).strip().lower())
+        if hit is not None:
+            original_key, value = hit
+            return value, str(original_key)
+    return None, None
+
 
 def find(row, terms):
     if not isinstance(row, dict):
@@ -89,8 +102,16 @@ def normalize(basics, market, quotes=None):
         expiry = dt(find(r, ["履約截止日", "到期日", "最後交易日", "ExpiryDate"]))
         listing = dt(find(r, ["上市日期", "上櫃日期", "掛牌日期", "ListingDate"]))
         days = (expiry - today).days if expiry else None
-        price = num(find(q, ["收盤價", "Close", "ClosingPrice", "成交價", "LastPrice"]))
-        price_basis = "官方收盤價" if price is not None else None
+        # 價格欄位採「完全符合欄名」；不可用 substring，
+        # 否則「成交均價」等欄位可能被誤認成「成交價」。
+        price_value, price_field = find_exact(
+            q, ["收盤價", "Close", "ClosingPrice", "ClosePrice"]
+        )
+        price = num(price_value)
+        # 台灣權證報價不應出現 0.00001 這類小數；不確定時寧可留白。
+        if price is not None and price < 0.01:
+            price = None
+        price_basis = f"官方收盤價（欄位：{price_field}）" if price is not None else None
         volume = num(find(q, ["成交張數", "成交股數", "TradingShares", "TradingVolume", "Volume"]))
         # Never synthesize a warrant quote from amount/volume.
         # A transaction average is not the official closing quote and can be misleading.

@@ -2,9 +2,9 @@ import streamlit as st
 import pandas as pd
 import data_sources_v12 as ds
 
-st.set_page_config(page_title="WarrantLab Lite v1.6", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="WarrantLab Lite v1.7", page_icon="🎯", layout="wide")
 st.title("🎯 WarrantLab Lite｜低價權證雷達")
-st.caption("版本 v1.6｜一張價格顯示｜價格由低到高")
+st.caption("版本 v1.7｜一張價格顯示｜價格由低到高")
 
 with st.sidebar:
     st.header("掃描條件")
@@ -88,7 +88,7 @@ d.metric("有官方價格", f"{unit_price.notna().sum():,}")
 e.metric("符合條件", f"{len(result_df):,}")
 
 st.subheader("低價權證清單")
-st.caption("主價格為買進一張（1,000 單位）的估算金額；篩選仍依單位報價 0.01～設定上限。價格由低到高排序。")
+st.caption("主價格為買進一張（1,000 單位）的估算金額；只使用欄名完全符合的官方收盤價。無法確認的價格會留白，不會用成交均價代替。")
 display_cols = [
     "市場","權證代碼","權證名稱","標的名稱","權證類型",
     "一張價格（元）","單位報價（元）","價格口徑",
