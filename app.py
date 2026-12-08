@@ -1,10 +1,10 @@
 import streamlit as st
 import pandas as pd
-import data_sources_v13 as ds
+import data_sources_v14 as ds
 
-st.set_page_config(page_title="WarrantLab Lite v1.8", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="WarrantLab Lite v1.9", page_icon="🎯", layout="wide")
 st.title("🎯 WarrantLab Lite｜低價權證雷達")
-st.caption("版本 v1.8｜一張價格顯示｜價格由低到高")
+st.caption("版本 v1.9｜一張價格顯示｜價格由低到高")
 
 with st.sidebar:
     st.header("掃描條件")
@@ -50,19 +50,15 @@ if not isinstance(df, pd.DataFrame) or df.empty:
     st.error("目前沒有取得可用權證資料。")
     st.stop()
 
-# 最後一道價格安全閘：只有資料來源明確標示為官方收盤價，
-# 且數值至少 0.01 元，才允許進入價格篩選與一張價格計算。
-# 「成交均價」或任何未知口徑一律清空，絕不顯示成權證報價。
+# 僅接受來源模組已明確標示的官方收盤價；未接通的市場保持空白。
 if "價格口徑" not in df.columns:
     df["價格口徑"] = None
 if "權證價格" not in df.columns:
     df["權證價格"] = None
-
 basis = df["價格口徑"].fillna("").astype(str)
 raw_price = pd.to_numeric(df["權證價格"], errors="coerce")
 verified = basis.str.startswith("官方收盤價") & raw_price.ge(0.01)
 df.loc[~verified, "權證價格"] = None
-df.loc[~verified, "價格口徑"] = "未取得可驗證官方收盤價"
 
 # One lot = 1,000 warrant units. Keep the unit quote for filtering,
 # but show the one-lot cash amount as the main price column.
@@ -97,8 +93,15 @@ c.metric("上櫃", f"{(df['市場']=='上櫃').sum():,}")
 d.metric("有官方價格", f"{unit_price.notna().sum():,}")
 e.metric("符合條件", f"{len(result_df):,}")
 
+with st.expander("篩選結果診斷", expanded=True):
+    st.write(f"有可驗證官方收盤價：{int(verified.sum()):,} 筆")
+    st.write(f"價格在 0.01～{max_unit_price:.2f} 元：{int((unit_price.ge(0.01) & unit_price.le(max_unit_price)).sum()):,} 筆")
+    st.write(f"剩餘天數至少 {int(min_days)} 天：{int((days.ge(min_days)).sum()):,} 筆")
+    st.write(f"市場與權證類型符合：{int((df['市場'].isin(markets) & df['權證類型'].isin(types)).sum()):,} 筆")
+    st.write("注意：目前上市權證尚未接上可驗證的官方收盤價，因此不會進入價格篩選。")
+
 st.subheader("低價權證清單")
-st.caption("v1.8 價格安全閘：只有口徑明確為官方收盤價且單位價格至少 0.01 元才會顯示；成交均價、未知欄位一律不當作權證報價。若官方資料沒有可驗證價格，清單會暫時沒有符合價格條件的資料。")
+st.caption("v1.9：上櫃價格取櫃買中心日報「收市價」；上市基本資料暫時不顯示價格，因證交所 t187ap42_L 只有成交金額與成交數量，不能當收盤價。")
 display_cols = [
     "市場","權證代碼","權證名稱","標的名稱","權證類型",
     "一張價格（元）","單位報價（元）","價格口徑",
