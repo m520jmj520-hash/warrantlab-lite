@@ -1,10 +1,10 @@
 import streamlit as st
 import pandas as pd
-import data_sources_v14 as ds
+import data_sources_v15 as ds
 
-st.set_page_config(page_title="WarrantLab Lite v1.10", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="WarrantLab Lite v1.11", page_icon="🎯", layout="wide")
 st.title("🎯 WarrantLab Lite｜低價權證雷達")
-st.caption("版本 v1.10｜一張價格顯示｜價格由低到高")
+st.caption("版本 v1.11｜一張價格顯示｜價格由低到高")
 
 with st.sidebar:
     st.header("掃描條件")
@@ -44,6 +44,10 @@ with st.expander("資料來源狀態與欄位診斷", expanded=False):
             st.markdown(f"**{market} 原始欄位**")
             st.write("基本資料：", ", ".join(info.get("basic_keys", [])))
             st.write("行情資料：", ", ".join(info.get("quote_keys", [])))
+            if info.get("type_samples"):
+                st.write("權證類型原始值樣本：", info.get("type_samples"))
+            if info.get("expiry_samples"):
+                st.write("到期日原始值樣本：", info.get("expiry_samples"))
     st.info(ds.DATA_NOTES)
 
 if not isinstance(df, pd.DataFrame) or df.empty:
@@ -102,10 +106,21 @@ with st.expander("篩選結果診斷", expanded=True):
     st.write(f"其中價格符合 0.01～{max_unit_price:.2f} 元：{int((market_type_mask & verified & price_mask).sum()):,} 筆")
     st.write(f"其中剩餘天數至少 {int(min_days)} 天：{int((market_type_mask & verified & price_mask & days_mask).sum()):,} 筆")
     st.write(f"其中缺少可辨識到期日：{int((market_type_mask & verified & price_mask & days.isna()).sum()):,} 筆")
+    st.write("各市場辨識狀況：")
+    for market_name in ["上市", "上櫃"]:
+        market_mask = df["市場"].eq(market_name)
+        st.write(
+            f"{market_name}：總數 {int(market_mask.sum()):,}；"
+            f"認購 {int((market_mask & df['權證類型'].eq('認購')).sum()):,}；"
+            f"認售 {int((market_mask & df['權證類型'].eq('認售')).sum()):,}；"
+            f"類型未辨識 {int((market_mask & df['權證類型'].eq('未辨識')).sum()):,}；"
+            f"有到期日 {int((market_mask & days.notna()).sum()):,}；"
+            f"有價格 {int((market_mask & verified).sum()):,}"
+        )
     st.write("上述數字為逐步交集，能直接看出是哪個條件把候選資料篩掉。")
 
 st.subheader("低價權證清單")
-st.caption("v1.10：上櫃價格取櫃買中心日報「收市價」，到期日改接櫃買中心「上櫃權證發行基本資料」；上市價格仍只在取得可驗證官方收盤行情後才顯示。")
+st.caption("v1.11：上櫃價格取櫃買中心日報「收市價」，到期日改接櫃買中心「上櫃權證發行基本資料」；上市價格仍只在取得可驗證官方收盤行情後才顯示。")
 display_cols = [
     "市場","權證代碼","權證名稱","標的名稱","權證類型",
     "一張價格（元）","單位報價（元）","價格口徑",
