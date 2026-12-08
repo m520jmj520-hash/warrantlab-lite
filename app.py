@@ -2,9 +2,9 @@ import streamlit as st
 import pandas as pd
 import data_sources_v14 as ds
 
-st.set_page_config(page_title="WarrantLab Lite v1.9", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="WarrantLab Lite v1.10", page_icon="🎯", layout="wide")
 st.title("🎯 WarrantLab Lite｜低價權證雷達")
-st.caption("版本 v1.9｜一張價格顯示｜價格由低到高")
+st.caption("版本 v1.10｜一張價格顯示｜價格由低到高")
 
 with st.sidebar:
     st.header("掃描條件")
@@ -94,14 +94,18 @@ d.metric("有官方價格", f"{unit_price.notna().sum():,}")
 e.metric("符合條件", f"{len(result_df):,}")
 
 with st.expander("篩選結果診斷", expanded=True):
-    st.write(f"有可驗證官方收盤價：{int(verified.sum()):,} 筆")
-    st.write(f"價格在 0.01～{max_unit_price:.2f} 元：{int((unit_price.ge(0.01) & unit_price.le(max_unit_price)).sum()):,} 筆")
-    st.write(f"剩餘天數至少 {int(min_days)} 天：{int((days.ge(min_days)).sum()):,} 筆")
-    st.write(f"市場與權證類型符合：{int((df['市場'].isin(markets) & df['權證類型'].isin(types)).sum()):,} 筆")
-    st.write("注意：目前上市權證尚未接上可驗證的官方收盤價，因此不會進入價格篩選。")
+    market_type_mask = df["市場"].isin(markets) & df["權證類型"].isin(types)
+    price_mask = unit_price.notna() & unit_price.ge(0.01) & unit_price.le(max_unit_price)
+    days_mask = days.notna() & days.ge(min_days)
+    st.write(f"市場與權證類型符合：{int(market_type_mask.sum()):,} 筆")
+    st.write(f"其中有可驗證官方收盤價：{int((market_type_mask & verified).sum()):,} 筆")
+    st.write(f"其中價格符合 0.01～{max_unit_price:.2f} 元：{int((market_type_mask & verified & price_mask).sum()):,} 筆")
+    st.write(f"其中剩餘天數至少 {int(min_days)} 天：{int((market_type_mask & verified & price_mask & days_mask).sum()):,} 筆")
+    st.write(f"其中缺少可辨識到期日：{int((market_type_mask & verified & price_mask & days.isna()).sum()):,} 筆")
+    st.write("上述數字為逐步交集，能直接看出是哪個條件把候選資料篩掉。")
 
 st.subheader("低價權證清單")
-st.caption("v1.9：上櫃價格取櫃買中心日報「收市價」；上市基本資料暫時不顯示價格，因證交所 t187ap42_L 只有成交金額與成交數量，不能當收盤價。")
+st.caption("v1.10：上櫃價格取櫃買中心日報「收市價」，到期日改接櫃買中心「上櫃權證發行基本資料」；上市價格仍只在取得可驗證官方收盤行情後才顯示。")
 display_cols = [
     "市場","權證代碼","權證名稱","標的名稱","權證類型",
     "一張價格（元）","單位報價（元）","價格口徑",

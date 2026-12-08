@@ -6,10 +6,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0 WarrantLabLite/1.9"}
 TIMEOUT = 25
 
 DATA_NOTES = (
-    "v1.9 價格來源分市場處理。上櫃權證使用櫃買中心「上櫃權證收盤行情日報表」"
-    "欄位「收市價」；上市權證的 t187ap42_L 是每日成交資料，只有成交金額與成交數量，"
-    "不是收盤報價，因此不再從該端點產生上市權證價格。上市價格需另接證交所官方收盤彙總表。"
-    "無法取得經確認的官方收盤價時，價格留白。"
+    "v1.10 價格來源分市場處理。上櫃權證使用櫃買中心 tpex_warrant_daily_quts 的收市價，"
+    "契約到期日改由 tpex_warrant_issue 發行基本資料讀取（官方欄位包含到期(履約截止)日期、"
+    "最後交易日、上櫃日期）。上市權證的 t187ap42_L 只有成交金額與成交數量，不是收盤報價，"
+    "因此上市價格仍留白，直到接通證交所官方收盤行情。無法確認的價格或到期日不推算。"
 )
 
 def get_json(url):
@@ -117,10 +117,11 @@ def normalize_tpex(basics, quotes):
             close_price = None
 
         expiry = parse_date(pick(basic, [
-            "到期(履約截止)日期", "到期日", "履約截止日", "最後交易日", "ExpiryDate"
+            "到期(履約截止)日期", "到期(履約截止)日期(民國)", "到期日",
+            "履約截止日", "最後交易日", "ExpiryDate"
         ]))
         listing = parse_date(pick(basic, [
-            "上櫃日期", "上市日期", "掛牌日期", "ListingDate"
+            "上櫃日期", "上市日期", "掛牌日期", "發行日期", "ListingDate"
         ]))
         days = (expiry - today).days if expiry else None
 
@@ -206,7 +207,7 @@ def load_all_warrants():
 
     # TPEx daily warrant close report contains the official close field.
     try:
-        tpex_basic = records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant"))
+        tpex_basic = records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_issue"))
         tpex_quotes = records(get_json("https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts"))
         parsed = normalize_tpex(tpex_basic, tpex_quotes)
         rows.extend(parsed)
