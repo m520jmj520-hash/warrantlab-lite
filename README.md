@@ -1,30 +1,16 @@
-# WarrantLab Lite｜低價權證雷達
+# WarrantLab Lite v1.1
 
-獨立新專案，不會修改原本的 WarrantLab。
+獨立專案，不修改原 WarrantLab。
 
-## 第一版條件
-- 上市＋上櫃
-- 權證價格 0.01～0.20 元（可調整）
-- 剩餘天數至少 90 天（可調整）
-- 認購、認售皆可選
-- 買賣價差只記錄，不淘汰
-- 有效槓桿、Delta、Theta、隱含波動率欄位保留；來源沒有提供就留空，不製造假數據
+- 上市＋上櫃權證基本資料。
+- 價格篩選 0.01～0.20 元，可調整。
+- 剩餘天數至少 90 天，可調整。
+- 認購／認售皆可選。
+- 買賣價差只顯示，不作為淘汰條件。
+- 上市每日成交資料沒有收盤價，若能取得成交金額與成交張數，僅計算成交均價並標示「非收盤」。
+- 上櫃使用官方權證日收盤行情 Close 欄位（需依 API 實際欄位映射）。
+- Greeks／IV／委買委賣缺資料時留空。
 
-## 本機執行
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
+部署：上傳 app.py、data_sources.py、requirements.txt、README.md，Streamlit Main file path 設 app.py。
 
-## Streamlit Cloud
-建立新的 GitHub repository，將本資料夾四個檔案上傳，部署時 Main file path 設為 `app.py`。
-
-## 官方資料來源
-- TWSE 上市權證基本資料：`https://openapi.twse.com.tw/v1/opendata/t187ap37_L`
-- TWSE 上市權證每日成交：`https://openapi.twse.com.tw/v1/opendata/t187ap42_L`
-- TPEx 上櫃權證資料：`https://www.tpex.org.tw/openapi/v1/tpex_warrant`
-- TPEx 上櫃權證發行資料：`https://www.tpex.org.tw/openapi/v1/tpex_warrant_issue`
-- TPEx 上櫃權證收盤行情：`https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts`
-
-## 限制
-第一版尚未在你的 Streamlit Cloud 環境做實際連線驗證。官方免費公開資料不保證提供盤中即時委買委賣、完整 Greeks 和隱含波動率；程式不會用推估值冒充官方數據。若官方 API 欄位名稱或格式變更，需更新 `data_sources.py`。
+注意：此版本已做欄位對應修正與語法檢查，但仍需在 Streamlit Cloud 實際驗證官方 API 欄位內容。成交均價不能當作可成交報價。
