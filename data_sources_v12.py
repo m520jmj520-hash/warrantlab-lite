@@ -6,7 +6,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 WarrantLabLite/1.2"}
 DATA_NOTES = (
 "這是診斷版本。它會展示 API 真正回傳的欄位名稱與第一筆資料，避免猜測欄位。"
 "官方公開資料未必提供即時委買委賣、完整 Greeks 或隱含波動率；缺少欄位留空。"
-"成交金額除以成交單位數得到的只是成交均價，不是收盤價，也不保證可按該價格成交。"
+"TWSE t187ap42_L 的「成交張數」欄位實際以權證單位數回傳，成交均價應為成交金額 ÷ 該欄位，不可再乘 1,000；此值仍是成交均價，不是收盤價或即時可成交報價。"
 )
 
 def get_json(url):
@@ -94,8 +94,8 @@ def normalize(basics, market, quotes=None):
         volume = num(find(q, ["成交張數", "成交股數", "TradingShares", "TradingVolume", "Volume"]))
         amount = num(find(q, ["成交金額", "TransactionAmount", "TradeValue"]))
         if price is None and market == "上市" and amount is not None and volume is not None and volume > 0:
-            price = amount / (volume * 1000.0)
-            price_basis = "成交均價（非收盤）"
+            price = amount / volume
+            price_basis = "成交均價（數量欄位為單位數，非收盤）"
         out.append({
             "市場": market, "權證代碼": code,
             "權證名稱": find(r, ["權證簡稱", "權證名稱", "證券名稱", "名稱", "WarrantName", "Name"]),
