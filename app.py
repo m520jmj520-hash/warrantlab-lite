@@ -1,10 +1,10 @@
 import streamlit as st
 import pandas as pd
-import data_sources_v15 as ds
+import data_sources_v16 as ds
 
-st.set_page_config(page_title="WarrantLab Lite v1.11", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="WarrantLab Lite v1.12", page_icon="🎯", layout="wide")
 st.title("🎯 WarrantLab Lite｜低價權證雷達")
-st.caption("版本 v1.11｜一張價格顯示｜價格由低到高")
+st.caption("版本 v1.12｜一張價格顯示｜價格由低到高")
 
 with st.sidebar:
     st.header("掃描條件")
@@ -48,6 +48,8 @@ with st.expander("資料來源狀態與欄位診斷", expanded=False):
                 st.write("權證類型原始值樣本：", info.get("type_samples"))
             if info.get("expiry_samples"):
                 st.write("到期日原始值樣本：", info.get("expiry_samples"))
+            if info.get("code_samples"):
+                st.write("權證代號樣本：", info.get("code_samples"))
     st.info(ds.DATA_NOTES)
 
 if not isinstance(df, pd.DataFrame) or df.empty:
@@ -120,7 +122,7 @@ with st.expander("篩選結果診斷", expanded=True):
     st.write("上述數字為逐步交集，能直接看出是哪個條件把候選資料篩掉。")
 
 st.subheader("低價權證清單")
-st.caption("v1.11：上櫃價格取櫃買中心日報「收市價」，到期日改接櫃買中心「上櫃權證發行基本資料」；上市價格仍只在取得可驗證官方收盤行情後才顯示。")
+st.caption("v1.12：上櫃認購／認售先讀官方類型欄位；欄位缺漏時，依櫃買中心公布的權證代號編碼規則辨識。價格仍取櫃買中心日報收市價。")
 display_cols = [
     "市場","權證代碼","權證名稱","標的名稱","權證類型",
     "一張價格（元）","單位報價（元）","價格口徑",
